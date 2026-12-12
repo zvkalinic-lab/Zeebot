@@ -45,6 +45,7 @@ create index if not exists zb_trades_to on zb_trades (to_id, status);
 
 alter table zb_players add column if not exists weapons text[] not null default '{}';
 alter table zb_players add column if not exists look jsonb not null default '{}';   -- Zeebot's workshop look (part ids)
+alter table zb_players add column if not exists reset_n int not null default 0;     -- how many times the admin reset this player's progress
 
 create table if not exists zb_gifts (
   id         bigint generated always as identity primary key,
@@ -98,7 +99,7 @@ language plpgsql security definer set search_path = public as $$
 declare c text := upper(btrim(p_code));
 begin
   if c !~ '^[A-Z0-9-]{4,20}$' then raise exception 'Class code: 4-20 letters, digits or -'; end if;
-  if char_length(coalesce(p_pin,'')) < 4 then raise exception 'PIN: at least 4 characters'; end if;
+  if char_length(coalesce(p_pin,'')) < 3 then raise exception 'PIN: at least 3 characters'; end if;
   insert into zb_classes(code, admin_pin) values (c, p_pin)
     on conflict (code) do update set admin_pin = excluded.admin_pin;
   return 'Class ' || c || ' is ready';
@@ -121,12 +122,19 @@ end $$;
 -- Returns accepted trades the device still has to swap, plus open offers.
 drop function if exists zb_sync(uuid, uuid, int, int, text[], jsonb, bigint[]);
 drop function if exists zb_sync(uuid, uuid, int, int, text[], jsonb, bigint[], text[], bigint[]);
+drop function if exists zb_sync(uuid, uuid, int, int, text[], jsonb, bigint[], text[], bigint[], jsonb);
 create or replace function zb_sync(p_id uuid, p_secret uuid, p_score int, p_stars int, p_cards text[], p_bests jsonb,
-  p_applied bigint[] default '{}', p_weapons text[] default '{}', p_gifted bigint[] default '{}', p_look jsonb default '{}')
+  p_applied bigint[] default '{}', p_weapons text[] default '{}', p_gifted bigint[] default '{}', p_look jsonb default '{}',
+  p_reset_seen int default 0)
 returns json
 language plpgsql security definer set search_path = public as $$
 declare me zb_players := zb_me(p_id, p_secret); t record; v_cards text[]; v_weap text[]; todo json; gtodo json;
 begin
+  -- the admin reset this player: do not take the old progress back, tell the device to start over first
+  if me.reset_n > coalesce(p_reset_seen, 0) then
+    return json_build_object('nick', me.nick, 'code', me.class_code, 'reset', me.reset_n, 'swaps', '[]'::json, 'trades', '[]'::json,
+      'gifts', '[]'::json, 'giftLog', '[]'::json);
+  end if;
   if coalesce(array_length(p_cards,1),0) > 400 or coalesce(array_length(p_weapons,1),0) > 60 or octet_length(coalesce(p_bests,'{}')::text) > 30000
      or octet_length(coalesce(p_look,'{}')::text) > 600 then raise exception 'TOO_BIG'; end if;
   v_cards := (select coalesce(array_agg(distinct x), '{}') from unnest(coalesce(p_cards,'{}')) x where char_length(x) between 1 and 24);
@@ -307,8 +315,8 @@ create or replace function zb_admin_list(p_code text, p_pin text) returns json
 language plpgsql security definer set search_path = public as $$
 declare c text := zb_admin_ok(p_code, p_pin);
 begin
-  return (select coalesce(json_agg(json_build_object('id', id, 'nick', nick, 'score', score, 'cards', cardinality(cards), 'updated', updated)
-          order by lower(nick)), '[]') from zb_players where class_code = c);
+  return (select coalesce(json_agg(json_build_object('id', id, 'nick', nick, 'score', score, 'stars', stars, 'cards', cardinality(cards),
+          'weapons', cardinality(weapons), 'created', created, 'updated', updated) order by created), '[]') from zb_players where class_code = c);
 end $$;
 
 create or replace function zb_admin_rename(p_code text, p_pin text, p_player uuid, p_nick text) returns json
@@ -328,6 +336,22 @@ begin
   return zb_admin_list(p_code, p_pin);
 end $$;
 
+-- Start a player over: points, stars, cards, weapons and times go to zero. The nickname stays.
+-- Their device sees it on its next sync and starts that pilot over too (minutes already earned stay).
+create or replace function zb_admin_reset(p_code text, p_pin text, p_player uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text := zb_admin_ok(p_code, p_pin);
+begin
+  update zb_trades set status = 'cancelled', decided = now() where status = 'open' and (from_id = p_player or to_id = p_player);
+  update zb_trades set from_done = true where status = 'accepted' and from_id = p_player;
+  update zb_trades set to_done = true where status = 'accepted' and to_id = p_player;
+  update zb_gifts set from_done = true where from_id = p_player;
+  update zb_gifts set to_done = true where to_id = p_player;
+  update zb_players set score = 0, stars = 0, cards = '{}', weapons = '{}', bests = '{}', look = '{}', reset_n = reset_n + 1, updated = now()
+    where id = p_player and class_code = c;
+  return zb_admin_list(p_code, p_pin);
+end $$;
+
 -- Only the game functions may be called from the internet; everything else stays in the SQL Editor.
 revoke all on function zb_new_class(text, text) from public;
 revoke all on function zb_me(uuid, uuid) from public;
@@ -335,9 +359,9 @@ revoke all on function zb_clean_nick(text) from public;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
     execute 'revoke all on function zb_new_class(text, text), zb_me(uuid, uuid), zb_clean_nick(text), zb_trades_of(uuid), zb_gifts_of(uuid), zb_admin_ok(text, text) from anon, authenticated';
-    execute 'grant execute on function zb_join(text, text), zb_sync(uuid, uuid, int, int, text[], jsonb, bigint[], text[], bigint[], jsonb), zb_board(text), zb_gift(uuid, uuid, uuid, text, text),
+    execute 'grant execute on function zb_join(text, text), zb_sync(uuid, uuid, int, int, text[], jsonb, bigint[], text[], bigint[], jsonb, int), zb_board(text), zb_gift(uuid, uuid, uuid, text, text),
       zb_offer(uuid, uuid, uuid, text, text), zb_answer(uuid, uuid, bigint, boolean), zb_cancel(uuid, uuid, bigint), zb_leave(uuid, uuid),
-      zb_admin_list(text, text), zb_admin_rename(text, text, uuid, text), zb_admin_delete(text, text, uuid) to anon';
+      zb_admin_list(text, text), zb_admin_rename(text, text, uuid, text), zb_admin_delete(text, text, uuid), zb_admin_reset(text, text, uuid) to anon';
   end if;
 end $$;
 notify pgrst, 'reload schema';
