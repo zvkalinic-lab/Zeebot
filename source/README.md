@@ -63,6 +63,9 @@ After the intro (or SKIP) a picker offers Croatian, English, Italian, German, Sp
 - Hints are numbers and symbols only, so they work in every language. Remainders show as "ost." in hr/sr/sl.
 - New text: add a row to the exact list (or a pattern) when you add a new mission. Card names, card descriptions, level names and the fleet lines are not translated.
 
+## Net Catch (after levels 3, 6 and 9)
+Every level has 15 problems (`count:15`; boss levels keep a big pool and end when all boss parts are down). Before each bonus level a short mini-game opens: a buzzing robot (Buzzbot) zips around and the player catches it with a robotic butterfly net, by swooping the net fast over it or by dragging the net onto it and letting go. It dodges a net that comes close, so it takes some effort. There are 15 seconds (`NET.secs`). Catching it shows a WOW / SUPER / BANG / CONGRATULATIONS celebration with a happy sound, and the next level has one problem less (14); if the next level is the boss, one boss part starts broken. The reward is saved in `Save.d.netBonus` until that level starts. If it gets away, the player can try again or continue without the reward. Tuning: `NET` (swoop speed, dodge cooldown, dodge chance).
+
 ## Bonus levels
 Every bonus level (after levels 3, 6 and 9) lasts 4 minutes (`ARCADE.duration`) and Duck Wing has 3 lives (`ARCADE.lives`). A new, slightly faster wave starts every 30 seconds (`ARCADE.waveLen`). A bonk costs a life and gives a short blink with no damage. Reaching the end wins the bonus card; lives left give stars and extra minutes (3 lives: +2 min, 2 lives: +1 min, 1 life: card only). Losing all 3 lives ends the level with no card.
 
