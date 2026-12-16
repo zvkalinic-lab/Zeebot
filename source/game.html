@@ -423,6 +423,7 @@ button.brick:active{transform:translateY(3px)}
 .i-cap.pop{animation:panelIn .4s cubic-bezier(.3,1.6,.5,1)}
 .i-gate{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;z-index:25;background:rgba(10,14,44,.55);pointer-events:auto}
 .i-play{width:min(34cqw,30cqh);aspect-ratio:1;border-radius:50%;border:6px solid #fff;background:radial-gradient(circle at 40% 30%,#ffe95a,#ff8a1f);color:var(--ink);font-size:min(14cqw,12cqh);cursor:pointer;box-shadow:0 8px 0 rgba(0,0,0,.35),0 0 40px rgba(255,233,90,.7);animation:hpulse 1.4s ease-in-out infinite;display:grid;place-items:center;padding-left:4%}
+.avid{position:fixed;inset:0;z-index:9000;background:#000;display:flex;align-items:center;justify-content:center}.avid video{width:100%;height:100%;object-fit:contain;background:#000}.avid-x{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;width:52px;height:52px;border-radius:50%;border:3px solid #fff;background:#0a0e2ccc;color:#fff;font-size:26px;cursor:pointer;z-index:2}
 .about-big{width:100%;min-height:max(96px,19vh);display:flex;align-items:center;gap:16px;padding:12px 20px;border-radius:22px;border:4px solid #fff;background:linear-gradient(135deg,#ff8a1f,#ffc51a);color:var(--ink);box-shadow:0 7px 0 rgba(0,0,0,.35),0 0 30px rgba(255,197,26,.45);text-align:left;cursor:pointer;animation:abPulse 2.6s ease-in-out infinite}
 @keyframes abPulse{50%{scale:1.025}}
 .about-big .ab-ic{font-size:clamp(38px,8vh,64px)}
@@ -3487,7 +3488,7 @@ function showTitle(){
     <div class="row"><button class="brick b-teal hud-btn" id="oIntro">▶ INTRO</button><button class="brick b-purple hud-btn" id="oLang" aria-label="Language">🌐 ${(LANGS.find(L=>L.id===LANG)||{}).name||''}</button></div>
     ${matchMedia('(pointer:fine)').matches ? '<p class="muted">Keys 1–5 pick answers too.</p>' : ''}</div>`, 'clear');
   $('#oIntro').onclick = () => { Sound.init(); overlay.hidden = true; Studio.play(); };
-  $('#oAbout').onclick = () => { Sound.init(); Sound.click(); overlay.hidden = true; Tour.onEnd = null; Tour.play(); };
+  $('#oAbout').onclick = () => { Sound.init(); Sound.click(); if(ABOUT_VIDEO[LANG]) return AboutVideo.open(); overlay.hidden = true; Tour.onEnd = null; Tour.play(); };
   $('#oLang').onclick = () => { Sound.init(); Sound.click(); showLangPick(); };
   const ni = $('#oName');
   const shake = () => { ni.classList.remove('shake'); void ni.offsetWidth; ni.classList.add('shake'); ni.focus(); Sound.tone(200,0,.15,'square',.06); };
@@ -3808,6 +3809,23 @@ const TOUR_UI = {
   cap:   { en:'MAX 60 MIN A DAY', hr:'NAJVIŠE 60 MIN DNEVNO', it:'MAX 60 MIN AL GIORNO', de:'MAX. 60 MIN PRO TAG', es:'MÁX. 60 MIN AL DÍA', fr:'60 MIN MAX PAR JOUR', el:'ΕΩΣ 60 ΛΕΠΤΑ ΤΗ ΜΕΡΑ', sr:'NAJVIŠE 60 MIN DNEVNO', sl:'NAJVEČ 60 MIN NA DAN' },
   words: { en:'word problems', hr:'zadaci riječima', it:'problemi', de:'Textaufgaben', es:'problemas', fr:'problèmes', el:'προβλήματα', sr:'tekstualni zadaci', sl:'besedilne naloge' },
   rem:   { en:'r', hr:'ost.', sr:'ost.', sl:'ost.', it:'r', de:'R', es:'r', fr:'r', el:'υ' },
+};
+/* "What is Zeebot?" as a real video in Zee's own voice (only Croatian so far; other languages keep the animated tour). */
+const ABOUT_VIDEO = { hr:'zeebot-video-hr.mp4' };
+const AboutVideo = {
+  src(){ const f = ABOUT_VIDEO[LANG]; return /github\.io$/.test(location.hostname) || /^localhost|^127\./.test(location.hostname) ? f : 'https://zvkalinic-lab.github.io/Zeebot/' + f; },
+  open(){
+    this.close(); Sound.musicStop();
+    const d = document.createElement('div'); d.className = 'avid'; this.el = d;
+    d.innerHTML = `<video src="${this.src()}" controls autoplay playsinline preload="auto"></video><button class="avid-x" aria-label="Close">✕</button>`;
+    document.body.appendChild(d);
+    const v = d.querySelector('video'), done = () => { this.close(); showTitle(); };
+    d.querySelector('.avid-x').onclick = () => { Sound.click(); done(); };
+    v.onended = done;
+    v.onerror = () => { this.close(); overlay.hidden = true; Tour.onEnd = null; Tour.play(); };   // no video (offline, artifact): animated tour instead
+    const p = v.play(); if(p && p.catch) p.catch(() => {});
+  },
+  close(){ if(this.el){ const v = this.el.querySelector('video'); if(v){ v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); } this.el.remove(); this.el = null; } },
 };
 const TOUR_HELLO = ['Bok!','Hello!','Ciao!','Hallo!','¡Hola!','Salut !','Γεια!','Zdravo!','Živijo!'];
 const TOUR_LINES = [
