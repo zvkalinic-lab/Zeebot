@@ -21,6 +21,7 @@ The map screen currently shows `MISSIONS[0]`; a mission picker is the next step 
 
 - **Player name**: asked on the title screen (saved as `player`).
 - **REWARD**: session reward formula (minutes per level, per star, boss bonus, 90%-accuracy bonus, daily cap 60). REWARD.games: Games (video game time) and Mom or Dad (play time with Mom and Dad). Zee asked 2026-11-27 not to name Minecraft or Roblox anywhere. "I'M DONE" on the map shows the report; "CLAIM MY REWARD" saves it and shows a reward ticket to show a parent. No email is sent.
+- **Minutes on the level screen** (`minTotalHTML`, `#lvMin`): "Level complete" shows the minutes that level earned (`Session.levelMin`, cut at the daily limit) and the unclaimed total so far. Bonus level results show the total too.
 - **SQUAD**: before a level the child picks up to 3 crew cards. Speed: +1 s per 4 points (max +6). Battery: +1 bar at 8, +2 at 20. Strength: chance of a 2-part power hit on bosses (strength/40, max 50%).
 - **CARD_SETS**: completing a set gives a one-time bonus of minutes on top of the daily cap.
 
